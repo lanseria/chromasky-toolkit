@@ -447,3 +447,93 @@ def test_static_assets_present_and_loaded(env: Environment) -> None:
 def test_legacy_archive_template_removed() -> None:
     """契约说明 /archive 已 307 到 /history，旧模板不应继续存在。"""
     assert not (TEMPLATE_DIR / "archive.html").exists()
+
+# ---------------------------------------------------------------------------
+# 抖音素材页
+# ---------------------------------------------------------------------------
+
+
+def make_package(**overrides) -> dict:
+    """完整的契约素材包对象；用 overrides 派生不同形态。"""
+    package = {
+        "key": "2026-10-21_sunset",
+        "date": "2026-10-21",
+        "event": "sunset",
+        "event_label": "日落",
+        "date_label_full": "2026年10月21日 周二",
+        "package_title": "2026年10月21日 · 日落",
+        "caption": (
+            "晚霞指数预报来啦🌇\n"
+            "最值得关注：杭州 0.86 / 上海 0.78 / 南京 0.71\n"
+            "2026年10月21日 周二 · 观赏时段 17:00 – 20:00\n"
+            "指数越高，出现漫天红霞的概率越大\n"
+            "#晚霞 #日落 #火烧云 #天空 #天气预报"
+        ),
+        "images": [
+            {"name": "01_cover.png", "url": "/static/douyin/2026-10-21_sunset/01_cover.png"},
+            {"name": "02_map.png", "url": "/static/douyin/2026-10-21_sunset/02_map.png"},
+            {"name": "03_cities.png", "url": "/static/douyin/2026-10-21_sunset/03_cities.png"},
+        ],
+        "image_count": 3,
+        "generated_at": "2026-10-21 15:02",
+        "generated_iso": "2026-10-21T15:02:11+08:00",
+        "generated_ago": "11 分钟前",
+    }
+    package.update(overrides)
+    return package
+
+
+def douyin_context(**overrides) -> dict:
+    context = base_context(
+        "douyin",
+        packages=[make_package()],
+        package_count=1,
+    )
+    context.update(overrides)
+    return context
+
+
+class TestDouyinPage:
+    def test_renders_package_cards(self, env: Environment) -> None:
+        html = render(env, "douyin.html", **douyin_context())
+
+        assert "抖音图文素材" in html
+        assert "2026年10月21日 · 日落" in html
+        # 图组：灯箱属性 + 图片地址
+        assert "data-lightbox" in html
+        assert "/static/douyin/2026-10-21_sunset/01_cover.png" in html
+        # 文案区：复制按钮 + 文案本体 + 下载链接
+        assert "data-copy-caption" in html
+        assert "data-caption-text" in html
+        assert "晚霞指数预报来啦" in html
+        assert 'download="2026-10-21_sunset-01_cover.png"' in html
+        # 生成按钮
+        assert "data-douyin-generate" in html
+
+    def test_nav_highlights_douyin_entry(self, env: Environment) -> None:
+        html = render(env, "douyin.html", **douyin_context())
+
+        assert 'href="/douyin"' in html
+        assert re.search(r'href="/douyin"[^>]*aria-current="page"', html)
+
+    def test_empty_state_with_generate_action(self, env: Environment) -> None:
+        html = render(env, "douyin.html", **base_context("douyin", packages=[], package_count=0))
+
+        assert "暂无素材包" in html
+        assert "data-douyin-generate" in html
+
+    def test_empty_without_maps_has_update_job(self, env: Environment) -> None:
+        html = render(
+            env,
+            "douyin.html",
+            **base_context("douyin", packages=[], package_count=0, has_any_maps=False),
+        )
+
+        # 完全无存档时，空状态里应提供「更新预报」入口
+        assert "data-trigger-job" in html
+
+
+def test_douyin_page_no_external_dependencies(env: Environment) -> None:
+    html = render(env, "douyin.html", **douyin_context())
+
+    assert not re.search(r'(?:src|href)="(?:https?:)?//', html), "模板不应引用外部资源"

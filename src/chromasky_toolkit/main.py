@@ -38,6 +38,14 @@ def run_full_workflow():
     from .tile_generator import run_tile_generation
     run_tile_generation()
 
+    logger.info("=" * 25 + " 6. 抖音图文素材生成 " + "=" * 25)
+    # 素材生成属于附加产物：失败只记日志，不影响前面五个阶段的成功
+    try:
+        from . import douyin
+        douyin.run_generation()
+    except Exception as e:
+        logger.error(f"❌ 在抖音图文素材生成阶段发生严重错误: {e}", exc_info=True)
+
 
 def main():
     """
@@ -80,23 +88,44 @@ def main():
         action='store_true',
         help="从已有的计算结果重新生成 XYZ 瓦片（不重新绘制地图）。"
     )
+    parser.add_argument(
+        '--generate-douyin',
+        action='store_true',
+        help="仅生成抖音图文素材包（默认为目标事件，可配合 --douyin-date/--douyin-event 指定）。"
+    )
+    parser.add_argument(
+        '--douyin-date',
+        type=str,
+        default=None,
+        help="指定素材包的目标日期（YYYY-MM-DD），需与 --douyin-event 同时使用。"
+    )
+    parser.add_argument(
+        '--douyin-event',
+        type=str,
+        choices=['sunrise', 'sunset'],
+        default=None,
+        help="指定素材包的事件类型（sunrise/sunset），需与 --douyin-date 同时使用。"
+    )
 
     args = parser.parse_args()
-    
+
     run_acquire = args.acquire_only
     run_visualize = args.visualize_inputs
     run_calculate = args.calculate_only
     run_draw = args.draw_only
     run_convert = args.convert_webp # 新增
     run_tiles = args.generate_tiles
+    run_douyin = args.generate_douyin # 新增
+    if (args.douyin_date is None) != (args.douyin_event is None):
+        parser.error("--douyin-date 与 --douyin-event 必须同时提供（或同时省略）。")
 
     # 如果没有指定任何 --xxx-only 或 --visualize-inputs/--convert-webp 参数，则执行完整流程
-    if not any([run_acquire, run_visualize, run_calculate, run_draw, run_convert, run_tiles]):
+    if not any([run_acquire, run_visualize, run_calculate, run_draw, run_convert, run_tiles, run_douyin]):
         logger.info("未指定特定步骤，将执行完整流程: 获取 -> 计算 -> 绘制")
         run_acquire, run_calculate, run_draw = True, True, True
     else:
-        # 如果指定了 --visualize-inputs 或 --convert-webp，则它们是独立操作
-        if run_visualize or run_convert or run_tiles:
+        # 如果指定了 --visualize-inputs/--convert-webp/--generate-douyin，则它们是独立操作
+        if run_visualize or run_convert or run_tiles or run_douyin:
             run_acquire, run_calculate, run_draw = False, False, False
 
     logger.info("=" * 60)
@@ -153,6 +182,15 @@ def main():
             run_tile_generation()
         except Exception as e:
             logger.error(f"❌ 在瓦片生成阶段发生严重错误: {e}", exc_info=True)
+
+    # --- 新增的抖音图文素材生成流程 ---
+    if run_douyin:
+        logger.info("\n" + "=" * 25 + " 抖音图文素材生成 " + "=" * 25)
+        try:
+            from . import douyin
+            douyin.run_generation(date=args.douyin_date, event=args.douyin_event)
+        except Exception as e:
+            logger.error(f"❌ 在抖音图文素材生成阶段发生严重错误: {e}", exc_info=True)
 
 
     logger.info("\n" + "=" * 60)

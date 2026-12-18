@@ -17,11 +17,13 @@
 | `GET /` | `index.html` | 首页：最近的未来事件 Hero + 接下来列表 + 近日回看 |
 | `GET /future` | `future.html` | 未来预报：按天分组列出所有未结束事件 |
 | `GET /history` | `history.html` | 历史存档：筛选 + 按月分组 + 日期精确/最近查询 |
+| `GET /douyin` | `douyin.html` | 抖音素材：素材包列表（3:4 图组 + 文案复制 + 图片下载）+ 手动触发生成 |
 | `GET /archive` | — | `307` 重定向到 `/history`（兼容旧链接） |
 | `GET /api/events` | JSON | 事件列表查询，供脚本/前端使用 |
 | `POST /trigger-job` | JSON | 手动触发一次完整工作流（保留） |
+| `POST /api/douyin/generate` | JSON | 后台为当前目标事件生成抖音素材包 |
 | `GET /api/glow-index` | JSON | 单点指数查询（保留，不改） |
-| `/static/*` | 静态 | `outputs/` 目录（WebP/PNG 图片） |
+| `/static/*` | 静态 | `outputs/` 目录（WebP/PNG 图片，含 `douyin/` 素材包） |
 | `/assets/*` | 静态 | `src/static/` 目录（CSS/JS） |
 
 模板根目录：`src/templates/`。所有页面模板继承 `base.html`。
@@ -79,7 +81,7 @@
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `request` | Request | Jinja2/FastAPI 必需 |
-| `page` | str | `home` / `future` / `history` |
+| `page` | str | `home` / `future` / `history` / `douyin` |
 | `now_iso` | str | 当前时间 ISO8601（前端倒计时基准） |
 | `now_text` | str | `2026年10月21日 15:13` |
 | `last_updated_iso` | str \| None | 最近一张图的生成时间 ISO8601 |
@@ -146,6 +148,35 @@
 `date` 优先于 `from` / `to`；`date` 非法时不报 4xx，而是忽略并写入 `filters_error`。
 `date` 精确命中时 `match_note=None`；回退到最近日期时写入提示文案。
 
+### 5.6 抖音素材页 `douyin.html`
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `packages` | list[dict] | 素材包对象列表，按 `key`（日期）降序 |
+| `package_count` | int | 素材包数量 |
+
+`package` 结构（由 `douyin.scan_packages` 扫描 `outputs/douyin/` 构造）：
+
+| 字段 | 类型 | 示例 | 说明 |
+|------|------|------|------|
+| `key` | str | `2026-05-12_sunset` | 素材包唯一键（同事件对象 `key`） |
+| `date` | str | `2026-05-12` | 日期 |
+| `event` | str | `sunset` | `sunrise` / `sunset` |
+| `event_label` | str | `日落` | 中文事件名 |
+| `date_label_full` | str | `2026年5月12日 周二` | 完整日期 |
+| `package_title` | str | `2026年5月12日 · 日落` | 卡片标题 |
+| `caption` | str | `晚霞指数预报来啦🌇…` | 发布文案（不含首尾空白） |
+| `images` | list[dict] | `[{"name": "01_cover.png", "url": "/static/douyin/2026-05-12_sunset/01_cover.png"}]` | 图组（按文件名排序） |
+| `image_count` | int | `3` | 图片数 |
+| `generated_at` | str | `2026-05-12 16:04` | 包内最新文件的生成时间（本地） |
+| `generated_iso` | str | `2026-05-12T16:04:13+08:00` | 生成时间 ISO8601 |
+| `generated_ago` | str | `5 个月前` | 生成时间的人类可读描述 |
+
+素材包目录约定：`outputs/douyin/{date}_{event}/` 内含 `caption.txt`（必需，
+缺失视为无效包）与 `01_cover.png` / `02_map.png` / `03_cities.png`（有上榜城市时才生成）。
+`POST /api/douyin/generate` 无请求体，后台为 gallery Hero 事件（live → upcoming → latest）
+生成素材包，返回 `{"message": ...}`；触发后不自动刷新页面。
+
 ## 6. JSON API `/api/events`
 
 查询参数：`scope`（`all`/`past`/`future`，默认 `all`）、`event`（默认 `all`）、`from`、`to`、`date`、`limit`（默认 50，最大 500）。
@@ -167,15 +198,16 @@
 - **风格**：暗色（近黑蓝底）、暖色日落渐变点缀；地图图片是主角，UI 不抢画面。禁止花哨的玻璃拟态堆叠。
 - **布局**：移动端优先的响应式；首页 Hero 大图 + 信息叠加；卡片网格在窄屏单列。
 - **地图图片**：`object-fit: contain`（不要裁掉地图边缘），加载前有占位背景；Hero 图 `fetchpriority="high"`，其余 `loading="lazy"`。
-- **交互**：图片可点击打开灯箱（原生 `<dialog>`，支持 Esc/点击遮罩关闭）；倒计时由 JS 每 30 秒刷新（无 JS 时显示绝对时间）；「更新预报」按钮调用 `POST /trigger-job` 并显示 toast（触发后不自动刷新页面）。
+- **交互**：图片可点击打开灯箱（原生 `<dialog>`，支持 Esc/点击遮罩关闭）；倒计时由 JS 每 30 秒刷新（无 JS 时显示绝对时间）；「更新预报」按钮调用 `POST /trigger-job` 并显示 toast（触发后不自动刷新页面）；抖音素材页的「生成最新素材」调用 `POST /api/douyin/generate`、「复制文案」走剪贴板 API（非安全上下文回退 `execCommand`）。
 - **可访问性**：语义化 landmark、跳过导航链接、可见 focus ring、图片 alt 含日期与事件、对比度达标、尊重 `prefers-reduced-motion`。
 - **无外部依赖**：不引用 CDN、外部字体或外部图标库；图标使用内联 SVG 或字符。
-- **文件**：`src/static/app.css`、`src/static/app.js`；模板 `base.html` / `index.html` / `future.html` / `history.html`。
+- **文件**：`src/static/app.css`、`src/static/app.js`；模板 `base.html` / `index.html` / `future.html` / `history.html` / `douyin.html`。
 - **空状态**：无未来预报、无存档、筛选无结果都要有明确文案与操作入口（更新预报 / 清空筛选）。
 
 ## 8. 数据与存储约束
 
 - 分时图（`individual`）不再生成、不再转换、不再展示；历史残留通过 `tools/cleanup_legacy_maps.py` 清理。
 - 综合图仍为唯一存档产物：`outputs/maps/composite/glow_index_composite_{date}_{event}.png` → `outputs/maps_webp/composite/...webp`。
+- 抖音素材包为派生产物（由综合图与计算结果合成，可随时重新生成）：`outputs/douyin/{date}_{event}/`，不参与灯箱以外的存档语义；重复生成幂等覆盖。
 - XYZ 瓦片仍基于综合图生成，路径规则不变。
 - `image_converter` 需要清理「源 PNG 已不存在」的陈旧 WebP，防止旧分时图复活。

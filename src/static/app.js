@@ -1,6 +1,6 @@
 /* =========================================================
    ChromaSky · 火烧云指数预报
-   交互脚本：倒计时 / 灯箱 / 更新任务 / 图片兜底
+   交互脚本：倒计时 / 灯箱 / 更新任务 / 抖音素材 / 图片兜底
    原生 JS，无任何外部依赖。
    ========================================================= */
 
@@ -178,6 +178,121 @@
         });
     }
 
+    /* ---------- 抖音素材：生成与复制文案 ---------- */
+
+    function generateDouyinPackage(button) {
+        if (!button || button.dataset.busy === 'true') {
+            return;
+        }
+
+        var label = button.querySelector('[data-btn-label]');
+        var originalLabel = label ? label.textContent : '';
+
+        button.dataset.busy = 'true';
+        button.disabled = true;
+        button.classList.add('is-loading');
+        button.setAttribute('aria-busy', 'true');
+        if (label) {
+            label.textContent = '生成中…';
+        }
+
+        fetch('/api/douyin/generate', {
+            method: 'POST',
+            headers: { 'Accept': 'application/json' }
+        }).then(function (response) {
+            return response.json().catch(function () {
+                return {};
+            }).then(function (payload) {
+                if (!response.ok) {
+                    var detail = payload && payload.detail ? payload.detail : '服务返回 ' + response.status;
+                    throw new Error(detail);
+                }
+                return payload;
+            });
+        }).then(function (payload) {
+            var message = (payload && payload.message)
+                ? payload.message
+                : '素材包已在后台开始生成，稍后刷新页面即可查看。';
+            showToast(message, 'success');
+        }).catch(function (error) {
+            var reason = error && error.message ? error.message : '网络异常';
+            showToast('素材包生成失败：' + reason, 'error');
+        }).finally(function () {
+            delete button.dataset.busy;
+            button.disabled = false;
+            button.classList.remove('is-loading');
+            button.removeAttribute('aria-busy');
+            if (label) {
+                label.textContent = originalLabel;
+            }
+        });
+    }
+
+    function writeClipboard(text) {
+        // 优先用异步剪贴板 API；非安全上下文（如 http 内网）回退到隐藏 textarea
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise(function (resolve, reject) {
+            var helper = document.createElement('textarea');
+            helper.value = text;
+            helper.setAttribute('readonly', '');
+            helper.style.position = 'fixed';
+            helper.style.opacity = '0';
+            document.body.appendChild(helper);
+            helper.select();
+            try {
+                if (document.execCommand('copy')) {
+                    resolve();
+                } else {
+                    reject(new Error('浏览器不支持自动复制'));
+                }
+            } catch (err) {
+                reject(err instanceof Error ? err : new Error('浏览器不支持自动复制'));
+            } finally {
+                if (helper.parentNode) {
+                    helper.parentNode.removeChild(helper);
+                }
+            }
+        });
+    }
+
+    function copyCaption(button) {
+        var scope = button.closest('[data-package]');
+        var captionNode = scope ? scope.querySelector('[data-caption-text]') : null;
+        var text = captionNode ? (captionNode.textContent || '').trim() : '';
+        if (!text) {
+            showToast('未找到可复制的文案，请刷新页面重试。', 'error');
+            return;
+        }
+
+        var label = button.querySelector('[data-btn-label]');
+        var originalLabel = label ? label.textContent : '';
+        if (label) {
+            label.textContent = '复制中…';
+        }
+        button.disabled = true;
+
+        writeClipboard(text).then(function () {
+            if (label) {
+                label.textContent = '已复制 ✓';
+            }
+            showToast('文案已复制，可直接粘贴发布。', 'success');
+            window.setTimeout(function () {
+                if (label) {
+                    label.textContent = originalLabel;
+                }
+            }, 2000);
+        }).catch(function () {
+            showToast('复制失败：请手动选中文案复制。', 'error');
+            if (label) {
+                label.textContent = originalLabel;
+            }
+        }).finally(function () {
+            button.disabled = false;
+        });
+    }
+
     /* ---------- 灯箱 ---------- */
 
     var dialog = document.getElementById('lightbox');
@@ -271,6 +386,20 @@
         if (jobButton) {
             event.preventDefault();
             triggerJob(jobButton);
+            return;
+        }
+
+        var douyinButton = target.closest('[data-douyin-generate]');
+        if (douyinButton) {
+            event.preventDefault();
+            generateDouyinPackage(douyinButton);
+            return;
+        }
+
+        var copyButton = target.closest('[data-copy-caption]');
+        if (copyButton) {
+            event.preventDefault();
+            copyCaption(copyButton);
         }
     });
 
@@ -298,7 +427,7 @@
     /* ---------- 图片加载失败兜底 ---------- */
 
     function addImageFallback(img) {
-        var media = img.closest('.plate-media, .card-media');
+        var media = img.closest('.plate-media, .card-media, .pkg-media');
         if (!media) {
             img.style.visibility = 'hidden';
             return;

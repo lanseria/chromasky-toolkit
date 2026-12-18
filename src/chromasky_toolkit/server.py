@@ -198,6 +198,30 @@ async def read_history(
     return templates.TemplateResponse(request, "history.html", context)
 
 
+# --- 抖音图文素材页 ---
+@app.get("/douyin", response_class=HTMLResponse)
+async def read_douyin(request: Request):
+    """
+    抖音素材：列出已生成的图文素材包（图组 + 文案），支持手动触发生成。
+
+    素材包由 douyin.scan_packages 扫描 outputs/douyin/ 构造；生成动作走
+    POST /api/douyin/generate 后台执行，页面不自动刷新。
+    """
+    from . import douyin
+
+    now = gallery.now_local()
+    events, common = _load_gallery(now)
+    packages = douyin.scan_packages(now=now)
+    context = {
+        "request": request,
+        "page": "douyin",
+        **common,
+        "packages": packages,
+        "package_count": len(packages),
+    }
+    return templates.TemplateResponse(request, "douyin.html", context)
+
+
 # --- 旧归档链接兼容 ---
 @app.get("/archive")
 async def read_archive():
@@ -247,6 +271,29 @@ async def trigger_job_endpoint(background_tasks: BackgroundTasks):
     logger.info("====== [API] 接收到手动触发任务请求 ======")
     background_tasks.add_task(_run_scheduled_job)
     return {"message": "任务已在后台开始运行，将生成未来5天内所有日出日落事件。请稍后刷新页面查看结果。"}
+
+
+def _run_douyin_generation(date: str | None = None, event: str | None = None) -> None:
+    """后台生成抖音素材包的包装：吞掉异常只记日志，与 _run_scheduled_job 风格一致。"""
+    try:
+        from . import douyin
+
+        douyin.run_generation(date=date, event=event)
+    except Exception as e:
+        logger.error(f"====== [Douyin Runner] 抖音素材包生成失败: {e} ======", exc_info=True)
+
+
+# --- 抖音图文素材生成 API ---
+@app.post("/api/douyin/generate", response_class=JSONResponse)
+async def generate_douyin_package(background_tasks: BackgroundTasks):
+    """
+    异步为当前目标事件（gallery Hero：进行中 -> 最近未来 -> 最近存档）生成素材包。
+
+    生成在后台执行，客户端稍后刷新 /douyin 页面查看结果。
+    """
+    logger.info("====== [API] 接收到抖音素材包生成请求 ======")
+    background_tasks.add_task(_run_douyin_generation)
+    return {"message": "素材包已在后台开始生成，请稍后刷新页面查看结果。"}
 
 
 # --- 火烧云指数查询 API ---

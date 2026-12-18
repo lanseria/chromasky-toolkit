@@ -310,3 +310,15 @@ TILE_MANIFEST_PATH: Path = TILE_OUTPUT_DIR / "tiles_manifest.json"
 TILE_ZOOM_MIN: int = 3
 TILE_ZOOM_MAX: int = 8
 TILE_SIZE: int = 256
+
+# --- 12. 抖音图文素材配置 ---
+# 每个「日期 + 事件」一个素材包子目录: outputs/douyin/{YYYY-MM-DD}_{sunrise|sunset}/
+# 内含 3:4 竖版图组（封面卡 / 地图卡 / 城市榜卡）与 caption.txt 文案
+DOUYIN_OUTPUTS_DIR: Path = OUTPUTS_DIR / "douyin"
+# 抖音图文推荐 3:4 竖版，标准像素 1080x1440
+DOUYIN_IMAGE_WIDTH: int = 1080
+DOUYIN_IMAGE_HEIGHT: int = 1440
+# 城市榜上榜城市数量（可 .env 覆盖）
+DOUYIN_TOP_CITY_COUNT: int = int(os.getenv("DOUYIN_TOP_CITY_COUNT", 5))
+# 城市上榜/文案判定「观赏条件好」的指数下限
+DOUYIN_MIN_CITY_SCORE: float = _env_float("DOUYIN_MIN_CITY_SCORE", 0.4)

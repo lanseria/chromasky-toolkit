@@ -38,3 +38,5 @@ project_context.txt
 chroma-sky-tiles
 
 *.nc
+
+.zcode

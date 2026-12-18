@@ -283,6 +283,65 @@ class TestHistoryRoute:
 
 
 # ---------------------------------------------------------------------------
+# 抖音素材页 /douyin
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def douyin_dirs(outputs_dirs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """在 outputs_dirs 基础上追加：把抖音素材目录重定向到 tmp_path。"""
+    douyin_root = tmp_path / "outputs" / "douyin"
+    monkeypatch.setattr(config, "DOUYIN_OUTPUTS_DIR", douyin_root)
+    return douyin_root
+
+
+def _write_package(root: Path, key: str, *, with_caption: bool = True) -> Path:
+    """写一个假素材包目录（caption.txt + 两张占位图）。"""
+    package_dir = root / key
+    package_dir.mkdir(parents=True, exist_ok=True)
+    (package_dir / "01_cover.png").write_bytes(b"png")
+    (package_dir / "02_map.png").write_bytes(b"png")
+    if with_caption:
+        (package_dir / "caption.txt").write_text("晚霞指数预报来啦🌇", encoding="utf-8")
+    return package_dir
+
+
+class TestDouyinRoute:
+    def test_lists_packages(self, douyin_dirs, captured_client):
+        root = douyin_dirs
+        _write_package(root, "2026-05-12_sunset")
+        _write_package(root, "2026-05-11_sunset", with_caption=False)  # 无效包，应被忽略
+
+        client, capture = captured_client
+        response = client.get("/douyin")
+
+        assert response.status_code == 200
+        assert capture.name == "douyin.html"
+        context = capture.context
+        assert context["page"] == "douyin"
+        assert context["package_count"] == 1
+        assert len(context["packages"]) == 1
+        package = context["packages"][0]
+        assert package["key"] == "2026-05-12_sunset"
+        assert package["event_label"] == "日落"
+        assert package["image_count"] == 2
+        assert all(
+            img["url"].startswith("/static/douyin/2026-05-12_sunset/")
+            for img in package["images"]
+        )
+
+    def test_empty_packages(self, douyin_dirs, captured_client):
+        client, capture = captured_client
+        response = client.get("/douyin")
+
+        assert response.status_code == 200
+        context = capture.context
+        assert context["page"] == "douyin"
+        assert context["packages"] == []
+        assert context["package_count"] == 0
+
+
+# ---------------------------------------------------------------------------
 # 旧链接 /archive
 # ---------------------------------------------------------------------------
 
@@ -379,6 +438,19 @@ class TestRetainedEndpoints:
         paths = {getattr(route, "path", None) for route in server.app.routes}
         assert "/trigger-job" in paths
 
+    def test_douyin_generate_route_exists(self):
+        # 不实际调用：调用会在后台同步执行素材生成
+        paths = {getattr(route, "path", None) for route in server.app.routes}
+        assert "/api/douyin/generate" in paths
+
+    def test_douyin_generate_empty_archive(self, outputs_dirs):
+        # 空存档时安全返回：run_generation 找不到目标事件，只记日志不产文件
+        client = TestClient(server.app)
+        response = client.post("/api/douyin/generate")
+
+        assert response.status_code == 200
+        assert "message" in response.json()
+
     def test_static_and_assets_mounted(self):
         mounted = {
             route.path: getattr(route, "name", None)
@@ -401,7 +473,12 @@ def _template_ready(page: str) -> bool:
 
 @pytest.mark.parametrize(
     ("path", "page"),
-    [("/", "index.html"), ("/future", "future.html"), ("/history", "history.html")],
+    [
+        ("/", "index.html"),
+        ("/future", "future.html"),
+        ("/history", "history.html"),
+        ("/douyin", "douyin.html"),
+    ],
 )
 def test_real_templates_render(path, page, mixed_archive):
     if not _template_ready(page):

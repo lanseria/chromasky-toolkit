@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% set package_list = packages or [] %}
+
+{% block title %}抖音素材 · ChromaSky 火烧云指数{% endblock %}
+
+{% block main %}
+<div class="wrap">
+
+    <header class="page-head">
+        <div class="page-head-main">
+            <p class="kicker">发布助手 · Douyin Kit</p>
+            <h1 class="page-title">抖音图文素材</h1>
+            <p class="page-lead">为每一场日出与日落自动生成 3:4 竖版图组与数据文案：封面卡、指数地图卡与最佳观赏城市榜。图片直接上传，文案一键复制。</p>
+        </div>
+        <div class="page-aside">
+            <p class="stat-inline"><span class="stat-value">{{ package_count }}</span><span class="stat-label">套素材</span></p>
+            <p class="fine">最近更新 {% if last_updated_text %}{{ last_updated_text }}{% else %}尚无记录{% endif %}{% if data_age_text %} · {{ data_age_text }}{% endif %}</p>
+            <button type="button" class="btn btn--quiet" data-douyin-generate aria-label="生成最新素材包">
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 3.5l1.8 3.9 4.2.5-3.1 2.9.8 4.2-3.7-2.1-3.7 2.1.8-4.2L4 7.9l4.2-.5z"></path>
+                </svg>
+                <span data-btn-label>生成最新素材</span>
+            </button>
+        </div>
+    </header>
+
+    {% if package_list %}
+    {% for p in package_list %}
+    <section class="pkg" data-package aria-labelledby="pkg-{{ p.key }}">
+        <header class="pkg-head">
+            <div class="pkg-head-main">
+                <h2 class="pkg-title" id="pkg-{{ p.key }}">{{ p.package_title }}</h2>
+                <p class="pkg-meta mono">生成于 {{ p.generated_at }} · {{ p.generated_ago }} · {{ p.image_count }} 张图</p>
+            </div>
+            <span class="chip chip--{{ p.event }}">{{ p.event_label }}</span>
+        </header>
+
+        <div class="pkg-grid">
+            {% for img in p.images %}
+            <a class="pkg-media" href="{{ img.url }}"
+               data-lightbox
+               data-lightbox-src="{{ img.url }}"
+               data-lightbox-alt="{{ p.package_title }} · {{ img.name }}"
+               data-lightbox-caption="{{ p.package_title }} · {{ img.name }}"
+               aria-label="查看大图：{{ p.package_title }} {{ img.name }}">
+                <img src="{{ img.url }}" alt="{{ p.package_title }} · {{ img.name }}" loading="lazy" decoding="async">
+            </a>
+            {% endfor %}
+        </div>
+
+        <div class="pkg-caption">
+            <div class="pkg-caption-head">
+                <p class="pkg-caption-label">发布文案</p>
+                <button type="button" class="btn btn--primary btn--small" data-copy-caption aria-label="复制发布文案到剪贴板">
+                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="7" y="7" width="9" height="10" rx="2"></rect>
+                        <path d="M13 7V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"></path>
+                    </svg>
+                    <span data-btn-label>复制文案</span>
+                </button>
+            </div>
+            <pre class="pkg-caption-text" data-caption-text>{{ p.caption }}</pre>
+            <div class="pkg-downloads">
+                {% for img in p.images %}
+                <a class="btn btn--ghost btn--small" href="{{ img.url }}" download="{{ p.key }}-{{ img.name }}" aria-label="下载图片 {{ img.name }}">{{ img.name }}</a>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endfor %}
+
+    {% else %}
+    <div class="empty empty--page">
+        <svg class="empty-glyph empty-glyph--small" viewBox="0 0 240 128" aria-hidden="true" focusable="false">
+            <defs>
+                <linearGradient id="douyin-horizon" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="#ff5d73"></stop>
+                    <stop offset=".5" stop-color="#ff8a3d"></stop>
+                    <stop offset="1" stop-color="#ffd166"></stop>
+                </linearGradient>
+            </defs>
+            <rect x="86" y="14" width="68" height="92" rx="10" fill="none" stroke="url(#douyin-horizon)" stroke-width="1.6" opacity=".85"></rect>
+            <circle cx="120" cy="52" r="14" fill="url(#douyin-horizon)" opacity=".8"></circle>
+            <path d="M98 82h44M98 92h30" stroke="#f3eee6" stroke-opacity=".28" stroke-width="1.4" stroke-linecap="round"></path>
+            <path d="M30 64h40M170 64h40" stroke="url(#douyin-horizon)" stroke-width="1.4" stroke-linecap="round" opacity=".6" stroke-dasharray="4 6"></path>
+        </svg>
+        <h2 class="empty-title">暂无素材包</h2>
+        <p>{% if has_any_maps %}已有存档综合图，但还没有生成对应的抖音素材包，点下方按钮立即为最近场次生成一套。{% else %}后台还没有任何综合图存档，先触发一次完整任务生成预报图，再来这里打包素材。{% endif %}</p>
+        <div class="empty-actions">
+            <button type="button" class="btn btn--primary" data-douyin-generate>
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 3.5l1.8 3.9 4.2.5-3.1 2.9.8 4.2-3.7-2.1-3.7 2.1.8-4.2L4 7.9l4.2-.5z"></path>
+                </svg>
+                <span data-btn-label>生成最新素材</span>
+            </button>
+            {% if not has_any_maps %}
+            <button type="button" class="btn btn--ghost" data-trigger-job>
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16.4 10a6.4 6.4 0 1 1-1.9-4.6"></path>
+                    <path d="M16.7 3.7v4.1h-4.1"></path>
+                </svg>
+                <span data-btn-label>更新预报</span>
+            </button>
+            {% endif %}
+            <a class="btn btn--ghost" href="/">返回首页</a>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}
